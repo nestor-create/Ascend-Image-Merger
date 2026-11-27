@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ascend Image Merger</title>
+<style>
+  :root{
+    --brand:#6F57FF; --brand-dark:#4A3AC0; --lav:#F3F1FF; --lilac:#C9C2FF;
+    --ink:#14121F; --muted:#6B6880; --line:#E9E7F2; --bg:#F7F6FB; --card:#fff;
+    --ok:#15803D; --warn-bg:#FFF7ED; --warn-line:#FED7AA; --warn-ink:#9A3412;
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  body{font-family:Inter,system-ui,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  button,select,input{font:inherit;color:inherit}
+
+  /* header */
+  header{height:64px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
+  .logo{height:32px;width:32px;border-radius:9px;object-fit:cover;background:var(--brand)}
+  header h1{margin:0;font-size:16px;font-weight:700;letter-spacing:-.01em}
+  header .sub{font-size:12px;color:var(--muted);margin-top:1px}
+  header .spacer{flex:1}
+  .kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;background:#fff;color:var(--muted)}
+  .hint{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+  @media(max-width:720px){.hint{display:none}}
+
+  /* layout */
+  .wrap{max-width:1320px;margin:20px auto;padding:0 20px 40px;display:grid;grid-template-columns:360px 1fr;gap:20px;align-items:start}
+  @media(max-width:980px){.wrap{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 2px rgba(20,18,31,.04),0 8px 24px rgba(20,18,31,.04)}
+  .side{position:sticky;top:84px;display:flex;flex-direction:column;max-height:calc(100vh - 104px)}
+  @media(max-width:980px){.side{position:static;max-height:none}}
+  .section{padding:16px;border-bottom:1px solid var(--line)}
+  .section:last-child{border-bottom:0}
+  .scroll{overflow:auto}
+  .label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+  .label .count{background:var(--lav);color:var(--brand-dark);border-radius:999px;padding:1px 8px;letter-spacing:0;text-transform:none;font-size:11px}
+
+  /* drop zone */
+  .drop{border:1.5px dashed var(--lilac);border-radius:12px;background:var(--lav);padding:18px;text-align:center;cursor:pointer;transition:.15s}
+  .drop:hover,.drop:focus-visible{border-color:var(--brand);outline:none;background:#EEEBFF}
+  .drop .icon{width:36px;height:36px;border-radius:10px;background:#fff;display:grid;place-items:center;margin:0 auto 8px;color:var(--brand);box-shadow:0 1px 3px rgba(111,87,255,.2)}
+  .drop strong{display:block;font-size:14px}
+  .drop small{color:var(--muted);font-size:12px}
+
+  /* thumbnails */
+  .list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+  .item{display:grid;grid-template-columns:18px 48px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:#fff;transition:border-color .12s,box-shadow .12s}
+  .item:hover{border-color:var(--lilac)}
+  .item.dragging{opacity:.4}
+  .item.over{border-color:var(--brand);box-shadow:0 0 0 3px rgba(111,87,255,.15)}
+  .grip{cursor:grab;color:#B5B2C6;font-size:14px;text-align:center;user-select:none}
+  .thumb{width:48px;height:36px;border-radius:6px;object-fit:cover;object-position:top left;background:#f2f2f5;border:1px solid var(--line)}
+  .meta{min-width:0;font-size:12px;color:var(--muted)}
+  .meta b{display:block;color:var(--ink);font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{display:inline-block;font-size:10.5px;font-weight:700;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:999px;padding:0 6px;margin-left:4px}
+  .iconbtn{border:0;background:transparent;width:26px;height:26px;border-radius:7px;cursor:pointer;color:var(--muted);display:grid;place-items:center}
+  .iconbtn:hover{background:var(--lav);color:var(--brand-dark)}
+  .iconbtn:disabled{opacity:.3;cursor:default;background:transparent}
+  .item .actions{display:flex}
+
+  /* controls */
+  .seg{display:flex;background:#F1F0F6;border-radius:10px;padding:3px;gap:2px}
+  .seg button{flex:1;border:0;background:transparent;padding:7px 6px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,18,31,.12)}
+  .seg button:hover:not(.on){color:var(--ink)}
+  .field{margin-top:14px}
+  .field:first-child{margin-top:0}
+  .field > span{display:block;font-size:12.5px;font-weight:600;margin-bottom:6px}
+  .field small{display:block;color:var(--muted);font-size:11.5px;margin-top:5px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  input[type=number],input[type=text],select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:13px}
+  input:focus,select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(111,87,255,.15)}
+  .colorRow{display:flex;gap:6px;align-items:center}
+  .colorRow input[type=color]{width:36px;height:34px;padding:2px;border:1px solid var(--line);border-radius:9px;background:#fff;cursor:pointer;flex:none}
+  .switch{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;margin-top:12px;cursor:pointer}
+  .switch input{appearance:none;width:34px;height:20px;border-radius:999px;background:#D9D7E3;position:relative;cursor:pointer;flex:none;transition:.15s}
+  .switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+  .switch input:checked{background:var(--brand)}
+  .switch input:checked::after{left:16px}
+  details summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:600;color:var(--muted)}
+  details summary::-webkit-details-marker{display:none}
+  details summary .chev{transition:transform .15s}
+  details[open] summary .chev{transform:rotate(180deg)}
+  details .inner{margin-top:12px}
+
+  /* tips */
+  .tips{font-size:12px;color:var(--muted);line-height:1.5}
+  .tips ol{margin:0;padding-left:18px}
+  .tips li{margin-bottom:4px}
+  .tips b{color:var(--ink)}
+
+  /* preview */
+  .main{display:flex;flex-direction:column;min-height:calc(100vh - 104px)}
+  .bar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:64px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);z-index:5;border-radius:var(--r) var(--r) 0 0;flex-wrap:wrap}
+  .stats{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+  .chip{font-size:12px;font-weight:600;background:#F1F0F6;color:var(--ink);border-radius:999px;padding:4px 10px;white-space:nowrap}
+  .chip.good{background:#ECFDF3;color:var(--ok)}
+  .chip.bad{background:var(--warn-bg);color:var(--warn-ink)}
+  .btn{border:1px solid var(--line);background:#fff;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600;font-size:13px;display:inline-flex;gap:7px;align-items:center;transition:.12s}
+  .btn:hover:not(:disabled){border-color:var(--lilac);background:var(--lav)}
+  .btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .btn.primary:hover:not(:disabled){background:var(--brand-dark);border-color:var(--brand-dark)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn svg{width:15px;height:15px}
+  .zoom{width:auto}
+  .zoom .seg{display:inline-flex}
+
+  .alert{margin:12px 14px 0;font-size:12.5px;line-height:1.45;padding:10px 12px;border-radius:10px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);display:none}
+  .alert.show{display:block}
+  .alert.info{background:var(--lav);border-color:var(--lilac);color:var(--brand-dark)}
+  .alert p{margin:0}
+  .alert p + p{margin-top:6px}
+
+  .stage{flex:1;padding:16px;overflow:auto;background:
+      linear-gradient(45deg,#F3F2F8 25%,transparent 25%) 0 0/16px 16px,
+      linear-gradient(-45deg,#F3F2F8 25%,transparent 25%) 0 8px/16px 16px,
+      linear-gradient(45deg,transparent 75%,#F3F2F8 75%) 8px -8px/16px 16px,
+      linear-gradient(-45deg,transparent 75%,#F3F2F8 75%) -8px 0/16px 16px,#fff;
+      border-radius:0 0 var(--r) var(--r);display:flex;justify-content:center;align-items:flex-start;max-height:calc(100vh - 170px)}
+  @media(max-width:980px){.stage{max-height:none}}
+  canvas[hidden],.empty[hidden],.parts[hidden]{display:none!important}
+  .parts{display:flex;flex-direction:column;gap:18px;align-items:center;width:100%}
+  .part{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+  .partHead{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}
+  .partHead .tag{background:var(--brand);color:#fff;border-radius:999px;padding:2px 9px;font-size:11.5px}
+  .partHead .tag.done{background:var(--ok)}
+  .partHead .sp{flex:1}
+  .partHead .btn{padding:5px 10px;font-size:12px}
+  canvas{display:block;box-shadow:0 2px 12px rgba(20,18,31,.12);border-radius:2px;background:#fff}
+  .empty{margin:auto;text-align:center;color:var(--muted);padding:60px 20px}
+  .empty .art{width:72px;height:72px;border-radius:20px;background:var(--lav);display:grid;place-items:center;margin:0 auto 14px;color:var(--brand)}
+  .empty h3{margin:0 0 4px;color:var(--ink);font-size:16px}
+  .empty p{margin:0;font-size:13px}
+  .busy{position:absolute;inset:0;display:none;place-items:center;background:rgba(255,255,255,.5)}
+
+  /* global drop overlay */
+  .overlay{position:fixed;inset:0;background:rgba(74,58,192,.82);display:none;place-items:center;z-index:100;color:#fff;font-size:20px;font-weight:700}
+  .overlay.show{display:grid}
+  .overlay div{border:2px dashed rgba(255,255,255,.7);border-radius:20px;padding:40px 60px}
+
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:110;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* v3 simplified design */
+  .steps{display:flex;gap:6px;list-style:none;margin:0;padding:0}
+  .steps li{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted);background:#F4F3F9;border-radius:999px;padding:5px 12px 5px 5px;transition:.2s}
+  .steps li b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--muted);font-size:11px;box-shadow:0 0 0 1px var(--line)}
+  .steps li .kbd{padding:0 5px;font-size:10.5px}
+  .steps li.active{background:var(--lav);color:var(--brand-dark)}
+  .steps li.active b{background:var(--brand);color:#fff;box-shadow:none}
+  .steps li.done{color:var(--ok)}
+  .steps li.done b{background:var(--ok);color:#fff;box-shadow:none}
+  @media(max-width:1080px){.steps{display:none}}
+  .drop{display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px}
+  .drop .icon{margin:0;flex:none}
+  .drop strong{font-size:13.5px}
+  .drop small{display:block}
+  .drop.big{flex-direction:column;text-align:center;padding:34px 16px}
+  .drop.big .icon{width:44px;height:44px;border-radius:12px}
+  .listHint{font-size:11.5px;color:var(--muted);margin:10px 2px 0}
+  .switch{align-items:flex-start;margin-top:0;padding:10px 0;border-bottom:1px solid #F2F1F7}
+  .switch:last-of-type{border-bottom:0}
+  .switch span{font-weight:600}
+  .switch small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;margin-top:2px}
+  .switch input{margin-top:2px}
+  .mini span{display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px}
+  details summary{font-size:13px}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+  .btn.ghost:hover:not(:disabled){background:#F4F3F9;border-color:transparent;color:var(--ink)}
+  .btn.primary{padding:9px 18px;box-shadow:0 4px 14px rgba(111,87,255,.35)}
+  .btn.primary.pulse{animation:pulse 1.6s ease-out 2}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(111,87,255,.55)}100%{box-shadow:0 0 0 14px rgba(111,87,255,0)}}
+  .bar .seg{flex:none}
+  .bar .seg button{padding:5px 10px}
+  .hintBar{font-size:12.5px;color:var(--brand-dark);background:var(--lav);border-radius:10px;padding:8px 12px;margin-bottom:4px;align-self:stretch;text-align:center}
+
+  /* what's new */
+  .newBtn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px 6px 10px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink);margin-left:10px;position:relative;white-space:nowrap}
+  .newBtn:hover{border-color:var(--lilac);background:var(--lav)}
+  .newBtn .spark{color:var(--brand)}
+  .newBtn .dot{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:#F43F5E;box-shadow:0 0 0 2px #fff}
+  .newBtn .dot[hidden]{display:none}
+  .modalBg{position:fixed;inset:0;background:rgba(20,18,31,.45);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;z-index:200;padding:48px 16px;overflow:auto}
+  .modalBg.show{display:flex}
+  .modal{background:#fff;border-radius:18px;max-width:760px;width:100%;box-shadow:0 24px 64px rgba(20,18,31,.25);overflow:hidden;animation:pop .18s ease-out}
+  @keyframes pop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+  .mHead{padding:26px 28px 20px;background:linear-gradient(135deg,#6F57FF 0%,#4A3AC0 100%);color:#fff;position:relative}
+  .mHead .ver{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:rgba(255,255,255,.18);border-radius:999px;padding:3px 10px}
+  .mHead h2{margin:12px 0 6px;font-size:22px;letter-spacing:-.01em}
+  .mHead p{margin:0;font-size:14px;opacity:.9;line-height:1.5;max-width:560px}
+  .mClose{position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:10px;border:0;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;display:grid;place-items:center}
+  .mClose:hover{background:rgba(255,255,255,.28)}
+  .mBody{padding:24px 28px 28px}
+  .mBody h3{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+  .mBody section + section{margin-top:26px}
+  .why{font-size:13.5px;line-height:1.6;color:#3A3750;margin:0 0 14px}
+  .ba{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:640px){.ba{grid-template-columns:1fr}}
+  .baCard{border:1px solid var(--line);border-radius:14px;padding:14px;background:#FCFCFE}
+  .baCard.after{border-color:#BBF7D0;background:#F6FEF9}
+  .baCard .t{font-size:12px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+  .baCard.before .t{color:#B91C1C}
+  .baCard.after .t{color:var(--ok)}
+  .flow{display:flex;align-items:center;gap:10px;justify-content:center;min-height:120px}
+  .img{background:#fff;border:1px solid #D9D7E3;border-radius:4px;display:flex;flex-direction:column;gap:3px;padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .img i{display:block;height:6px;border-radius:2px;background:#DCD8FF}
+  .img.blur{filter:blur(1.2px);opacity:.75}
+  .arrow{color:var(--muted);font-size:18px}
+  .cap{font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.4}
+  .cap b{color:var(--ink)}
+  .feat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:640px){.feat{grid-template-columns:1fr}}
+  .f{display:flex;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
+  .f .ic{flex:none;width:34px;height:34px;border-radius:10px;background:var(--lav);color:var(--brand);display:grid;place-items:center}
+  .f b{display:block;font-size:13px;margin-bottom:2px}
+  .f span{font-size:12.5px;color:var(--muted);line-height:1.45}
+  .tipsList{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+  .tipsList li{display:flex;gap:10px;font-size:13px;line-height:1.5;color:#3A3750}
+  .tipsList li::before{content:"✓";flex:none;width:20px;height:20px;border-radius:50%;background:#ECFDF3;color:var(--ok);font-size:11px;font-weight:800;display:grid;place-items:center;margin-top:1px}
+  .mFoot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 28px;border-top:1px solid var(--line);background:#FAFAFD;font-size:12px;color:var(--muted)}
+  .emptyLink{margin-top:14px;background:none;border:0;color:var(--brand);font-weight:600;font-size:13px;cursor:pointer}
+  .emptyLink:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<header>
+  <img src="ascend-logo.png" alt="" class="logo" onerror="this.style.visibility='hidden'">
+  <div>
+    <h1>Ascend Image Merger</h1>
+    <div class="sub">Google Flights snips → sharp images for Periskope</div>
+  </div>
+  <div class="spacer"></div>
+  <ol class="steps" id="steps">
+    <li data-s="1"><b>1</b>Snip <span class="kbd">Win</span><span class="kbd">Shift</span><span class="kbd">S</span></li>
+    <li data-s="2"><b>2</b>Paste here <span class="kbd">Ctrl</span><span class="kbd">V</span></li>
+    <li data-s="3"><b>3</b>Copy → paste in Periskope</li>
+  </ol>
+  <button class="newBtn" id="newBtn"><span class="spark">✦</span>What's new<span class="dot" id="newDot"></span></button>
+</header>
+
+<main class="wrap">
+  <!-- SNIPS -->
+  <aside class="panel side">
+    <div class="section scroll" style="flex:1 1 auto">
+      <div class="label">Flights <span class="count" id="count">0</span></div>
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="Add images">
+        <div class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+        <div><strong>Paste or drop snips</strong><small>Ctrl+V anywhere • or click to browse</small></div>
+      </div>
+      <input id="fileInput" type="file" accept="image/*" multiple hidden>
+      <div id="list" class="list"></div>
+      <p class="listHint" id="listHint" hidden>Drag to reorder. Order here = order the client sees.</p>
+    </div>
+
+    <div class="section">
+      <details id="adv">
+        <summary>Advanced settings <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="inner">
+          <label class="switch"><span>Keep as one full-size image<small>For email or Slack. Will look soft if pasted in Periskope.</small></span><input id="fullSize" type="checkbox"></label>
+          <label class="switch"><span>Side by side<small>Place snips next to each other instead of stacked.</small></span><input id="sideBySide" type="checkbox"></label>
+          <label class="switch"><span>Trim white edges<small>Lines the flight rows up neatly.</small></span><input id="autoTrim" type="checkbox" checked></label>
+          <label class="switch"><span>Match widths<small>Shrinks wider snips to match the narrowest.</small></span><input id="equalize" type="checkbox"></label>
+          <div class="grid2" style="margin-top:14px">
+            <label class="mini"><span>Gap (px)</span><input id="gap" type="number" min="0" step="1" value="0"></label>
+            <label class="mini"><span>Background</span>
+              <div class="colorRow"><input id="bgPick" type="color" value="#ffffff"><input id="bg" type="text" value="#ffffff"></div>
+            </label>
+            <label class="mini"><span>Alignment</span>
+              <select id="align"><option value="start">Left</option><option value="center">Center</option><option value="end">Right</option></select>
+            </label>
+            <label class="mini"><span>Trim tolerance</span><input id="trimTol" type="number" min="0" max="40" step="1" value="12"></label>
+          </div>
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <!-- RESULT -->
+  <section class="panel main">
+    <div class="bar">
+      <div class="stats" id="stats"><span class="chip">Nothing yet</span></div>
+      <div class="seg" id="zoomSeg" title="Preview zoom"><button data-z="fit" class="on">Fit</button><button data-z="100">100%</button></div>
+      <button class="btn ghost" id="clearBtn" disabled>Clear</button>
+      <button class="btn" id="downloadBtn" disabled title="Download PNG">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg><span id="dlLabel">Download</span></button>
+      <button class="btn primary" id="copyBtn" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span id="copyLabel">Copy</span></button>
+    </div>
+    <div class="alert" id="alert"></div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="art"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/></svg></div>
+        <h3>Paste your Google Flights snips</h3>
+        <p>Snip each flight with <span class="kbd">Win</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span>, then press <span class="kbd">Ctrl</span>+<span class="kbd">V</span> here.<br>Everything is sized for Periskope automatically.</p>
+        <button class="emptyLink" onclick="openNews()">Why images now stay sharp →</button>
+      </div>
+      <div class="parts" id="parts" hidden></div>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="overlay"><div>Drop snips to add</div></div>
+<div class="toast" id="toast"></div>
+
+<div class="modalBg" id="newsBg" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
+  <div class="modal">
+    <div class="mHead">
+      <span class="ver">Update • Nov 27, 2026</span>
+      <h2 id="newsTitle">Flight images now stay sharp in Periskope</h2>
+      <p>Clients said merged Google Flights images looked blurry and not HD on their phones. Here's what caused it and what changed.</p>
+      <button class="mClose" onclick="closeNews()" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="mBody">
+      <section>
+        <h3>Why it looked blurry</h3>
+        <p class="why">Periskope sends images through WhatsApp, and WhatsApp shrinks any image longer than about <b>1600px</b>. Stacking many flights made one very tall image, so WhatsApp shrank all of it, and the times and prices became too small to read.</p>
+        <div class="ba">
+          <div class="baCard before">
+            <div class="t">✕ Before</div>
+            <div class="flow">
+              <div class="img " style="width:46px"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <span class="arrow">→</span>
+              <div class="img blur" style="width:16px"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="cap">One tall image, <b>1355 × 4800px</b><br>WhatsApp shrinks it to <b>452 × 1600</b>. Text ends up ⅓ the size.</div>
+          </div>
+          <div class="baCard after">
+            <div class="t">✓ Now</div>
+            <div class="flow">
+              <div class="img " style="width:46px"><i></i><i></i><i></i><i></i></div><div class="img " style="width:46px"><i></i><i></i><i></i><i></i></div><div class="img " style="width:46px"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="cap">Split into <b>3 images, each ≤ 1600px</b><br>WhatsApp sends them <b>unchanged</b>. Text stays full size.</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>What's new</h3>
+        <div class="feat">
+          <div class="f"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></div><div><b>Sized for Periskope automatically</b><span>Every image fits WhatsApp's limit. Any resizing is done here with a sharper method than WhatsApp's.</span></div></div>
+          <div class="f"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg></div><div><b>Smart split between flights</b><span>Long lists are split into parts on the divider lines, never through a flight.</span></div></div>
+          <div class="f"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></div><div><b>Copy part by part</b><span>Copy walks through each part in order, with a ✓ on each one copied. Shortcut: Ctrl+Shift+C.</span></div></div>
+          <div class="f"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div><div><b>Pixel-perfect merge</b><span>Snips are joined 1:1 with no blurring. Edge trimming checks every pixel, so thin lines aren't cut off.</span></div></div>
+          <div class="f"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><b>Built-in quality check</b><span>"Sharp in Periskope" confirms it's ready. Small snips and oversized images get flagged before sending.</span></div></div>
+          <div class="f"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg></div><div><b>True-sharpness preview</b><span>The preview is never stretched. Switch to 100% to see exactly what the client gets.</span></div></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>For the clearest result</h3>
+        <ul class="tipsList">
+          <li><span>Snip with the browser <b>maximised at 100–125% zoom</b>. Wider snips mean bigger text. Snips under 900px get a "Small" tag.</span></li>
+          <li><span>Snip just the flight rows (Win+Shift+S → rectangle). White edges are trimmed automatically.</span></li>
+          <li><span>When it's split, <b>send all parts in order</b>. The order in the list is the order the client sees.</span></li>
+          <li><span>Need one big image for email or Slack? Advanced settings → <b>Keep as one full-size image</b>.</span></li>
+        </ul>
+      </section>
+    </div>
+    <div class="mFoot"><span>Ascend Applied AI Team</span><button class="btn primary" onclick="closeNews()">Got it</button></div>
+  </div>
+</div>
+
+
+<script>
+  const PERISKOPE_MAX = 1600;  // WhatsApp standard quality caps the long side at ~1600px
+  const SAFE_MP = 80;          // browser canvas safety limit
+  const LOW_RES_WIDTH = 900;   // flag screenshots narrower than this
+
+  const $ = id => document.getElementById(id);
+  const drop=$('drop'), fileInput=$('fileInput'), listEl=$('list'), countEl=$('count');
+  const gapEl=$('gap'), bgEl=$('bg'), bgPick=$('bgPick'), alignEl=$('align'), trimTolEl=$('trimTol');
+  const autoTrimEl=$('autoTrim'), equalizeEl=$('equalize'), fullSizeEl=$('fullSize'), sideEl=$('sideBySide');
+  const clearBtn=$('clearBtn'), downloadBtn=$('downloadBtn'), copyBtn=$('copyBtn');
+  const statsEl=$('stats'), alertEl=$('alert'), stage=$('stage'), emptyEl=$('empty'), partsEl=$('parts');
+
+  const state = { zoom:'fit' };
+  let items=[], nextId=1;
+  let outputs=[];              // [{canvas, blob, url, copied}]
+  let nextCopy=0;
+  let mergeTimer=null, mergeSeq=0;
+
+  // ---------- helpers ----------
+  const escapeHtml = s => (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2000); }
+  function safeParseColor(s){ const t=document.createElement('canvas').getContext('2d'); t.fillStyle='#ffffff'; t.fillStyle=s; return t.fillStyle||'#ffffff'; }
+  function hexToRGB(hex){ const m=(hex||'').trim().match(/^#?([0-9a-f]{6})$/i); if(!m) return null; const v=m[1]; return [parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16),parseInt(v.slice(4,6),16)]; }
+  function makeCanvas(w,h){ const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; }
+  function crop(src,x,y,w,h){ const c=makeCanvas(w,h); c.getContext('2d').drawImage(src,x,y,w,h,0,0,w,h); return c; }
+
+  // High-quality resize: halving steps keep text crisp in every browser. Returns src when no resize is needed.
+  function resample(src, dw, dh){
+    dw=Math.max(1,Math.round(dw)); dh=Math.max(1,Math.round(dh));
+    if(dw===src.width && dh===src.height) return src;
+    let cur=src, cw=src.width, ch=src.height;
+    while(cw/2>=dw && ch/2>=dh){
+      const nw=Math.round(cw/2), nh=Math.round(ch/2), t=makeCanvas(nw,nh), tc=t.getContext('2d');
+      tc.imageSmoothingEnabled=true; tc.imageSmoothingQuality='high'; tc.drawImage(cur,0,0,nw,nh);
+      cur=t; cw=nw; ch=nh;
+    }
+    const out=makeCanvas(dw,dh), oc=out.getContext('2d');
+    oc.imageSmoothingEnabled=true; oc.imageSmoothingQuality='high'; oc.drawImage(cur,0,0,dw,dh);
+    return out;
+  }
+  const fitWidth=(c,maxW)=> c.width>maxW ? resample(c,maxW,Math.floor(c.height*maxW/c.width)) : c;
+
+  // Pixel-exact trim of solid margins (every pixel checked, thin separator lines are never clipped).
+  function trimToContent(src, bgHex, tol){
+    const w=src.width, h=src.height;
+    const data=src.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+    const bg=hexToRGB(bgHex) || [data[0],data[1],data[2]];
+    const t=Math.max(0,Math.min(40,tol|0));
+    const isBg=i=> data[i+3]<16 || (Math.abs(data[i]-bg[0])<=t && Math.abs(data[i+1]-bg[1])<=t && Math.abs(data[i+2]-bg[2])<=t);
+    const rowEmpty=y=>{ for(let x=0,i=y*w*4;x<w;x++,i+=4) if(!isBg(i)) return false; return true; };
+    const colEmpty=(x,y0,y1)=>{ for(let y=y0;y<=y1;y++) if(!isBg((y*w+x)*4)) return false; return true; };
+    let top=0; while(top<h && rowEmpty(top)) top++;
+    if(top>=h) return src;
+    let bottom=h-1; while(bottom>top && rowEmpty(bottom)) bottom--;
+    let left=0; while(left<w && colEmpty(left,top,bottom)) left++;
+    let right=w-1; while(right>left && colEmpty(right,top,bottom)) right--;
+    const pad=2;
+    left=Math.max(0,left-pad); top=Math.max(0,top-pad); right=Math.min(w-1,right+pad); bottom=Math.min(h-1,bottom+pad);
+    const cw=right-left+1, ch=bottom-top+1;
+    if(cw===w && ch===h) return src;
+    return crop(src,left,top,cw,ch);
+  }
+
+  // Split one tall screenshot (e.g. a whole Google Flights results page) into slices no taller than `limit`,
+  // cutting on plain horizontal lines (whitespace or divider rows between flights) so no flight is cut in half.
+  function smartSplit(src, limit, bgRGB){
+    const w=src.width, h=src.height;
+    if(h<=limit) return [src];
+    const data=src.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+    const x0=Math.floor(w*0.03), x1=Math.ceil(w*0.97), step=Math.max(1,Math.floor((x1-x0)/400));
+    const bg=bgRGB||[255,255,255];
+    const plain=new Uint8Array(h), line=new Uint8Array(h), run=new Uint16Array(h);
+    for(let y=0;y<h;y++){
+      const r=y*w*4, ref=r+Math.floor(w/2)*4; let bad=0, n=0;
+      for(let x=x0;x<x1;x+=step,n++){ const i=r+x*4;
+        if(Math.abs(data[i]-data[ref])>14||Math.abs(data[i+1]-data[ref+1])>14||Math.abs(data[i+2]-data[ref+2])>14) bad++; }
+      plain[y]= bad<=n*0.01 ? 1 : 0;
+      // a plain row that isn't background colour = divider line between flights
+      line[y]= plain[y] && (Math.abs(data[ref]-bg[0])>12||Math.abs(data[ref+1]-bg[1])>12||Math.abs(data[ref+2]-bg[2])>12) ? 1 : 0;
+    }
+    // length of each blank (background) run, so big gaps between sections beat small gaps inside a card
+    for(let y=0;y<h;){ if(plain[y]&&!line[y]){ let e=y; while(e<h&&plain[e]&&!line[e]) e++; for(let k=y;k<e;k++) run[k]=Math.min(65535,e-y); y=e; } else y++; }
+    const tiers=[y=>line[y]===1, y=>run[y]>=40, y=>plain[y]===1];
+    const slices=[]; let start=0;
+    while(h-start>limit){
+      const parts=Math.ceil((h-start)/limit), ideal=start+Math.ceil((h-start)/parts);
+      const lo=start+Math.floor(limit*0.4), hi=start+limit;
+      let cut=-1;
+      for(const ok of tiers){
+        for(let d=0; cut<0 && (ideal-d>=lo || ideal+d<=hi); d++){
+          if(ideal-d>=lo && ideal-d<=hi && ok(ideal-d)) cut=ideal-d;
+          else if(ideal+d<=hi && ideal+d>=lo && ok(ideal+d)) cut=ideal+d;
+        }
+        if(cut>=0) break;
+      }
+      if(cut<0) cut=hi;
+      slices.push(crop(src,0,start,w,cut-start));
+      start=cut;
+    }
+    slices.push(crop(src,0,start,w,h-start));
+    return slices;
+  }
+
+  // Group pieces into as few parts as possible (each ≤ limit tall), then balance the part heights.
+  function groupPieces(heights, gap, limit){
+    const greedy=L=>{ const g=[]; let cur=[], hh=0;
+      heights.forEach((h,i)=>{ const add=(cur.length?gap:0)+h; if(cur.length && hh+add>L){ g.push(cur); cur=[i]; hh=h; } else { cur.push(i); hh+=add; } });
+      if(cur.length) g.push(cur); return g; };
+    const base=greedy(limit), n=base.length;
+    if(n<=1) return base;
+    const total=heights.reduce((a,b)=>a+b,0)+gap*(heights.length-1);
+    for(let L=Math.ceil(total/n); L<limit; L+=8){ const g=greedy(L); if(g.length<=n) return g; }
+    return base;
+  }
+
+  // ---------- list ----------
+  const ICON_UP='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 15 6-6 6 6"/></svg>';
+  const ICON_DOWN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+  const ICON_X='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+  let dragFrom=null;
+  function renderList(){
+    listEl.innerHTML='';
+    items.forEach((it,idx)=>{
+      const row=document.createElement('div');
+      row.className='item'; row.draggable=true;
+      const low = it.w<LOW_RES_WIDTH ? '<span class="badge" title="Small snip: zoom Google Flights to 125% or maximise the window, then snip again for clearer text">Small</span>' : '';
+      row.innerHTML=`
+        <div class="grip" title="Drag to reorder">⋮⋮</div>
+        <img src="${it.url}" class="thumb" alt="">
+        <div class="meta"><b>${idx+1}. ${escapeHtml(it.name)}</b>${it.w} × ${it.h}${low}</div>
+        <div class="actions">
+          <button class="iconbtn" data-act="up" ${idx===0?'disabled':''} title="Move up">${ICON_UP}</button>
+          <button class="iconbtn" data-act="down" ${idx===items.length-1?'disabled':''} title="Move down">${ICON_DOWN}</button>
+          <button class="iconbtn" data-act="del" title="Remove">${ICON_X}</button>
+        </div>`;
+      row.querySelector('[data-act=up]').onclick=()=>move(idx,idx-1);
+      row.querySelector('[data-act=down]').onclick=()=>move(idx,idx+1);
+      row.querySelector('[data-act=del]').onclick=()=>removeAt(idx);
+      row.addEventListener('dragstart',e=>{ dragFrom=idx; row.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(idx)); });
+      row.addEventListener('dragend',()=>{ dragFrom=null; row.classList.remove('dragging'); document.querySelectorAll('.item.over').forEach(x=>x.classList.remove('over')); });
+      row.addEventListener('dragover',e=>{ if(dragFrom===null) return; e.preventDefault(); row.classList.add('over'); });
+      row.addEventListener('dragleave',()=>row.classList.remove('over'));
+      row.addEventListener('drop',e=>{ if(dragFrom===null) return; e.preventDefault(); e.stopPropagation(); const f=dragFrom; dragFrom=null; move(f,idx); });
+      listEl.appendChild(row);
+    });
+    countEl.textContent=items.length;
+    clearBtn.disabled=!items.length;
+    drop.classList.toggle('big',!items.length);
+    $('listHint').hidden=items.length<2;
+    updateSteps();
+  }
+  function move(a,b){ if(a===b||b<0||b>=items.length) return; const x=items.splice(a,1)[0]; items.splice(b,0,x); renderList(); scheduleMerge(); }
+  function removeAt(i){ URL.revokeObjectURL(items[i].url); items.splice(i,1); renderList(); scheduleMerge(); }
+  function clearAll(){ items.forEach(it=>URL.revokeObjectURL(it.url)); items=[]; renderList(); scheduleMerge(); }
+
+  function loadFile(file){
+    return new Promise((resolve,reject)=>{
+      const url=URL.createObjectURL(file), img=new Image();
+      img.onload=()=>resolve({id:nextId++,name:(file.name&&file.name!=='image.png')?file.name:'Snip',img,w:img.naturalWidth,h:img.naturalHeight,url});
+      img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('load failed'));};
+      img.src=url;
+    });
+  }
+  async function addFiles(files){
+    const arr=Array.from(files).filter(f=>f.type&&f.type.startsWith('image/'));
+    if(!arr.length) return;
+    const loaded=(await Promise.allSettled(arr.map(loadFile))).filter(r=>r.status==='fulfilled').map(r=>r.value);
+    items.push(...loaded); renderList(); scheduleMerge();
+    toast(loaded.length===1?`Snip ${items.length} added`:`${loaded.length} snips added`);
+  }
+
+  // paste anywhere (Snipping Tool puts the snip on the clipboard automatically)
+  window.addEventListener('paste',async e=>{
+    const dt=e.clipboardData; if(!dt) return;
+    const files=[]; for(const it of dt.items){ if(it.kind==='file'){ const f=it.getAsFile(); if(f&&f.type.startsWith('image/')) files.push(f); } }
+    if(files.length){ e.preventDefault(); await addFiles(files); }
+  });
+  // drop anywhere
+  const overlay=$('overlay'); let dragDepth=0;
+  const isFileDrag=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+  window.addEventListener('dragenter',e=>{ if(!isFileDrag(e)) return; dragDepth++; overlay.classList.add('show'); });
+  window.addEventListener('dragleave',e=>{ if(!isFileDrag(e)) return; dragDepth=Math.max(0,dragDepth-1); if(!dragDepth) overlay.classList.remove('show'); });
+  window.addEventListener('dragover',e=>{ if(isFileDrag(e)) e.preventDefault(); });
+  window.addEventListener('drop',async e=>{ if(!isFileDrag(e)) return; e.preventDefault(); dragDepth=0; overlay.classList.remove('show'); await addFiles(e.dataTransfer.files); });
+
+  drop.onclick=()=>fileInput.click();
+  drop.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); fileInput.click(); } };
+  fileInput.onchange=()=>{ addFiles(fileInput.files); fileInput.value=''; };
+  clearBtn.onclick=clearAll;
+
+  // ---------- controls ----------
+  $('zoomSeg').addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    $('zoomSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+    state.zoom=b.dataset.z; renderPreview();
+  });
+  sideEl.addEventListener('change',()=>{ gapEl.value= sideEl.checked?16:0; });
+  [gapEl,alignEl,trimTolEl,autoTrimEl,equalizeEl,fullSizeEl,sideEl].forEach(el=>el.addEventListener('input',scheduleMerge));
+  bgPick.addEventListener('input',()=>{ bgEl.value=bgPick.value; scheduleMerge(); });
+  bgEl.addEventListener('input',()=>{ const c=safeParseColor(bgEl.value); if(/^#[0-9a-f]{6}$/i.test(c)) bgPick.value=c; scheduleMerge(); });
+
+  // ---------- compose ----------
+  function compose(pieces, horizontal, gap, align, bg){
+    const W = horizontal ? pieces.reduce((a,p)=>a+p.width,0)+gap*(pieces.length-1) : Math.max(...pieces.map(p=>p.width));
+    const H = horizontal ? Math.max(...pieces.map(p=>p.height)) : pieces.reduce((a,p)=>a+p.height,0)+gap*(pieces.length-1);
+    const off=(space,size)=> align==='center'?Math.floor((space-size)/2): align==='end'?space-size:0;
+    const out=makeCanvas(W,H), c=out.getContext('2d');
+    c.fillStyle=bg; c.fillRect(0,0,W,H);
+    c.imageSmoothingEnabled=false; // 1:1 copy at whole-pixel positions → pixel-perfect
+    let pos=0;
+    for(const p of pieces){
+      if(horizontal){ c.drawImage(p,pos,off(H,p.height)); pos+=p.width+gap; }
+      else { c.drawImage(p,off(W,p.width),pos); pos+=p.height+gap; }
+    }
+    return out;
+  }
+
+  // ---------- merge (live) ----------
+  function scheduleMerge(){ clearTimeout(mergeTimer); mergeTimer=setTimeout(()=>merge().catch(err=>{console.error(err); showAlert(['Something went wrong while merging. Try fewer or smaller snips.']);}),120); }
+
+  async function merge(){
+    const seq=++mergeSeq;
+    if(!items.length){ showEmpty(); return; }
+
+    const gap=Math.max(0,parseInt(gapEl.value||'0',10));
+    const bgInput=(bgEl.value||'#ffffff').trim(), bg=safeParseColor(bgInput);
+    const align=alignEl.value, tol=parseInt(trimTolEl.value||'12',10);
+    const horizontal=sideEl.checked, periskope=!fullSizeEl.checked;
+
+    // 1) full-resolution pieces, trimmed at native resolution (cached)
+    let pieces=items.map(it=>{
+      const key=`${autoTrimEl.checked}|${bgInput}|${tol}`;
+      if(it._key!==key){
+        const c=makeCanvas(it.w,it.h); c.getContext('2d').drawImage(it.img,0,0);
+        it._piece=autoTrimEl.checked?trimToContent(c,bgInput,tol):c; it._key=key;
+      }
+      return it._piece;
+    });
+
+    // 2) optional equalize (never enlarges)
+    if(equalizeEl.checked && pieces.length>1){
+      if(horizontal){ const t=Math.min(...pieces.map(p=>p.height)); pieces=pieces.map(p=>resample(p,p.width*t/p.height,t)); }
+      else { const t=Math.min(...pieces.map(p=>p.width)); pieces=pieces.map(p=>resample(p,t,p.height*t/p.width)); }
+    }
+
+    // 3) build output image(s)
+    let canvases=[];
+    if(periskope && !horizontal){
+      // width ≤ 1600 (our high-quality resize instead of WhatsApp's), then split into parts ≤ 1600 tall
+      const maxW=Math.max(...pieces.map(p=>p.width));
+      const k=Math.min(1,PERISKOPE_MAX/maxW);
+      pieces=pieces.map(p=> k<1 ? resample(p,Math.max(1,Math.floor(p.width*k)),Math.max(1,Math.floor(p.height*k))) : p);
+      const bgRGB=hexToRGB(bg);
+      pieces=pieces.flatMap(p=>smartSplit(p,PERISKOPE_MAX,bgRGB));
+      const g=Math.floor(gap*k);
+      const groups=groupPieces(pieces.map(p=>p.height),g,PERISKOPE_MAX);
+      canvases=groups.map(idx=>compose(idx.map(i=>pieces[i]),false,g,align,bg));
+    }else{
+      let out=compose(pieces,horizontal,gap,align,bg);
+      let s=1;
+      if(periskope) s=Math.min(1,PERISKOPE_MAX/Math.max(out.width,out.height));
+      const mp=out.width*out.height/1e6; if(mp>SAFE_MP) s=Math.min(s,Math.sqrt(SAFE_MP/mp));
+      if(s<1){
+        pieces=pieces.map(p=>resample(p,Math.max(1,Math.floor(p.width*s)),Math.max(1,Math.floor(p.height*s))));
+        out=compose(pieces,horizontal,Math.floor(gap*s),align,bg);
+      }
+      canvases=[out];
+    }
+    if(seq!==mergeSeq) return;
+
+    // 4) export lossless PNGs
+    const blobs=await Promise.all(canvases.map(c=>new Promise(res=>c.toBlob(res,'image/png'))));
+    if(seq!==mergeSeq) return;
+    if(blobs.some(b=>!b)){ showAlert(['Export failed. Try fewer snips.']); return; }
+
+    outputs.forEach(o=>URL.revokeObjectURL(o.url));
+    outputs=canvases.map((c,i)=>({canvas:c,blob:blobs[i],url:URL.createObjectURL(blobs[i]),copied:false}));
+    nextCopy=0;
+    downloadBtn.disabled=false;
+    copyBtn.disabled=!(navigator.clipboard && window.ClipboardItem);
+    updateActionLabels();
+
+    emptyEl.hidden=true; partsEl.hidden=false;
+    renderPreview();
+
+    // stats + guidance
+    const n=outputs.length;
+    const maxLong=Math.max(...outputs.map(o=>Math.max(o.canvas.width,o.canvas.height)));
+    const totalMB=blobs.reduce((a,b)=>a+b.size,0)/1048576;
+    const chips=[ n>1?`${n} images`:'1 image', `${items.length} flight snip${items.length>1?'s':''}` ];
+    const ready=maxLong<=PERISKOPE_MAX;
+    statsEl.innerHTML=chips.map(c=>`<span class="chip">${c}</span>`).join('') +
+      (ready ? '<span class="chip good">✓ Sharp in Periskope</span>' : '<span class="chip bad">Will look soft in Periskope</span>');
+
+    const msgs=[]; let warn=false;
+    if(!ready) msgs.push(`<b>This image is ${maxLong}px on its long side.</b> Periskope sends through WhatsApp, which shrinks images to about 1600px, so the text will look soft. Turn off <b>Keep as one full-size image</b> in Advanced settings, or send the PNG as a file.`), warn=true;
+    if(horizontal && items.length>3) msgs.push('<b>Side by side works best for 2–3 snips.</b> With more, everything gets tiny. Turn it off in Advanced settings.'), warn=true;
+    const small=items.filter(it=>it.w<LOW_RES_WIDTH).length;
+    if(small) msgs.push(`<b>${small} small snip${small>1?'s':''}</b> (under ${LOW_RES_WIDTH}px wide). Text will be tiny on a phone. Maximise the browser window or zoom Google Flights to 125%, then snip again.`), warn=true;
+    showAlert(msgs, !warn);
+    copyBtn.classList.remove('pulse'); void copyBtn.offsetWidth; copyBtn.classList.add('pulse');
+    updateSteps();
+  }
+
+  function showEmpty(){
+    outputs.forEach(o=>URL.revokeObjectURL(o.url)); outputs=[]; nextCopy=0;
+    partsEl.hidden=true; partsEl.innerHTML=''; emptyEl.hidden=false;
+    downloadBtn.disabled=copyBtn.disabled=true; updateActionLabels();
+    statsEl.innerHTML='<span class="chip">Nothing yet</span>';
+    showAlert([]);
+  }
+  function showAlert(msgs, info=false){ alertEl.innerHTML=msgs.map(m=>`<p>${m}</p>`).join(''); alertEl.classList.toggle('show',msgs.length>0); alertEl.classList.toggle('info',info); }
+
+  function updateSteps(){
+    const has=items.length>0, copied=outputs.some(o=>o.copied);
+    document.querySelectorAll('#steps li').forEach(li=>{
+      const k=+li.dataset.s; li.classList.remove('active','done');
+      if(k===1||k===2){ if(has) li.classList.add('done'); else if(k===1) li.classList.add('active'); }
+      if(k===3){ if(copied && outputs.every(o=>o.copied)) li.classList.add('done'); else if(has) li.classList.add('active'); }
+    });
+  }
+  function updateActionLabels(){
+    const n=outputs.length;
+    $('copyLabel').textContent = n>1 ? `Copy part ${Math.min(nextCopy,n-1)+1} of ${n}` : 'Copy';
+    $('dlLabel').textContent = n>1 ? 'Download all' : 'Download';
+  }
+
+  // ---------- preview: never stretched by CSS, so it shows each file's true sharpness ----------
+  function renderPreview(){
+    if(!outputs.length) return;
+    const dpr=window.devicePixelRatio||1, n=outputs.length;
+    partsEl.innerHTML='';
+    if(n>1){ const h=document.createElement('div'); h.className='hintBar'; h.innerHTML=`Split into <b>${n} images</b> between flights so the text stays sharp. Send them in order: press <b>Copy</b>, paste in Periskope, repeat.`; partsEl.appendChild(h); }
+    outputs.forEach((o,i)=>{
+      const W=o.canvas.width, H=o.canvas.height;
+      let pw=W, ph=H;
+      if(state.zoom==='fit'){ const k=Math.min(1,((stage.clientWidth-32)*dpr)/W); pw=Math.max(1,Math.round(W*k)); ph=Math.max(1,Math.round(H*k)); }
+      const src=(pw===W)?o.canvas:resample(o.canvas,pw,ph);
+      const cv=document.createElement('canvas'); cv.width=pw; cv.height=ph;
+      cv.style.width=(pw/dpr)+'px'; cv.style.height=(ph/dpr)+'px';
+      const c=cv.getContext('2d'); c.imageSmoothingEnabled=false; c.drawImage(src,0,0);
+      cv.title='Double-click to open full size'; cv.ondblclick=()=>window.open(o.url,'_blank');
+      const wrap=document.createElement('div'); wrap.className='part';
+      const head=document.createElement('div'); head.className='partHead'; head.style.width=(pw/dpr)+'px';
+      head.innerHTML=`${n>1?`<span class="tag ${o.copied?'done':''}">${o.copied?'✓ ':''}Part ${i+1} of ${n}</span>`:''}<span>${W} × ${H}px</span><span class="sp"></span>`;
+      if(n>1){
+        const cb=document.createElement('button'); cb.className='btn'; cb.textContent='Copy'; cb.onclick=()=>copyPart(i);
+        const db=document.createElement('button'); db.className='btn'; db.textContent='Download'; db.onclick=()=>downloadPart(i);
+        head.append(cb,db);
+      }
+      wrap.append(head,cv); partsEl.appendChild(wrap);
+    });
+  }
+  let rt; window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(renderPreview,150); });
+
+  // ---------- actions ----------
+  function fileName(i,n){ const d=new Date(),p=x=>String(x).padStart(2,'0'); return `ascend-flights-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${n>1?`-part${i+1}`:''}.png`; }
+  function downloadPart(i){ const a=document.createElement('a'); a.href=outputs[i].url; a.download=fileName(i,outputs.length); document.body.appendChild(a); a.click(); a.remove(); }
+  downloadBtn.onclick=async()=>{
+    for(let i=0;i<outputs.length;i++){ downloadPart(i); await new Promise(r=>setTimeout(r,250)); }
+    toast(outputs.length>1?`${outputs.length} images downloaded`:'Downloaded');
+  };
+  async function copyPart(i){
+    if(!outputs[i]) return;
+    try{
+      await navigator.clipboard.write([new ClipboardItem({'image/png':outputs[i].blob})]);
+      outputs[i].copied=true; nextCopy=Math.min(i+1,outputs.length-1);
+      if(i===outputs.length-1 && outputs.length>1) nextCopy=0;
+      const n=outputs.length;
+      toast(n>1?(i===n-1?`Last part copied ✓ Paste it in Periskope`:`Part ${i+1} of ${n} copied ✓ Paste it, then copy part ${i+2}`):'Copied ✓ Paste it in Periskope');
+      updateActionLabels(); renderPreview(); updateSteps();
+    }catch{ toast('Copy blocked by the browser. Use Download instead'); }
+  }
+  copyBtn.onclick=()=>copyPart(nextCopy);
+  window.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey) && e.shiftKey && e.key.toLowerCase()==='c'){ e.preventDefault(); copyPart(nextCopy); }
+  });
+
+
+  // ---------- what's new ----------
+  const NEWS_KEY='ascend-merger-news-2026-11-27';
+  function openNews(){ $('newsBg').classList.add('show'); $('newDot').hidden=true; try{ localStorage.setItem(NEWS_KEY,'1'); }catch{} }
+  function closeNews(){ $('newsBg').classList.remove('show'); }
+  $('newBtn').onclick=openNews;
+  $('newsBg').addEventListener('click',e=>{ if(e.target.id==='newsBg') closeNews(); });
+  window.addEventListener('keydown',e=>{ if(e.key==='Escape') closeNews(); });
+  try{ if(localStorage.getItem(NEWS_KEY)) $('newDot').hidden=true; }catch{}
+
+  renderList();
+</script>
+</body>
+</html>
